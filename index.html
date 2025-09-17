@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Staff Dashboard</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #f4f7f6; margin: 0; padding: 20px; }
+        .container { max-width: 1200px; margin: auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
+        .hidden { display: none; }
+        
+        /* Login Form Styles */
+        #login-container { max-width: 400px; margin: 100px auto; padding: 30px; }
+        #login-form h2 { text-align: center; margin-bottom: 25px; }
+        .form-group { margin-bottom: 20px; }
+        label { display: block; margin-bottom: 8px; font-weight: bold; }
+        input, select { width: 100%; padding: 12px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; }
+        #login-btn { width: 100%; padding: 15px; background-color: #007bff; color: white; border: none; font-size: 16px; cursor: pointer; border-radius: 4px; }
+        #login-error { color: red; text-align: center; margin-top: 15px; }
+
+        /* Dashboard Styles */
+        .query-card { border: 1px solid #ddd; border-radius: 6px; padding: 15px; margin-bottom: 15px; }
+        .act-button { background-color: #28a745; color: white; padding: 10px 15px; border: none; border-radius: 4px; cursor: pointer; float: right; }
+        
+        /* Modal Styles */
+        .modal { display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.5); }
+        .modal-content { background-color: #fefefe; margin: 15% auto; padding: 20px; border: 1px solid #888; width: 80%; max-width: 500px; border-radius: 8px; }
+        .close-button { color: #aaa; float: right; font-size: 28px; font-weight: bold; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+<div class="container" id="login-container">
+    <form id="login-form">
+        <h2>Staff Login</h2>
+        <div class="form-group">
+            <label for="center">Select Center</label>
+            <select id="center" name="center" required>
+                <option value="" disabled selected>-- Choose your Center --</option>
+                <option value="Center A - Delhi">Center A - Delhi</option>
+                <option value="Center B - Mumbai">Center B - Mumbai</option>
+                <option value="Center C - Bangalore">Center C - Bangalore</option>
+                </select>
+        </div>
+        <div class="form-group">
+            <label for="password">Password</label>
+            <input type="password" id="password" name="password" required>
+        </div>
+        <button type="submit" id="login-btn">Login</button>
+        <p id="login-error" class="hidden">Invalid credentials. Please try again.</p>
+    </form>
+</div>
+
+<div class="container hidden" id="dashboard-container">
+    <h1 id="dashboard-title">Query Dashboard</h1>
+    <div id="loader">Loading queries...</div>
+    <div id="query-list"></div>
+</div>
+
+<div id="replyModal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <span class="close-button">&times;</span>
+            <h2 id="modal-title">Respond to Query</h2>
+        </div>
+        <p>Student: <strong id="modal-student-name"></strong></p>
+        <textarea id="reply-textarea" placeholder="Type your response here..." minlength="10" style="width: 100%; height: 120px;"></textarea>
+        <button id="send-reply-btn">Send Reply</button>
+    </div>
+</div>
+
+<script>
+    // ### CONFIGURATION ###
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxkwYMJbvCEs3-W9Z0NX8nW5B1eUq40ZIubcGNsYmSmey2wxH7G8F18emKRclYlanoGIw/exec"; 
+    const staffCredentials = {
+        "Center A - Delhi": "password123",
+        "Center B - Mumbai": "password456",
+        "Center C - Bangalore": "password789"
+        // Add all your other centers and passwords here
+    };
+
+    // --- DOM Elements ---
+    const loginContainer = document.getElementById('login-container');
+    const dashboardContainer = document.getElementById('dashboard-container');
+    const loginForm = document.getElementById('login-form');
+    const loginError = document.getElementById('login-error');
+    
+    // Dashboard and Modal elements
+    let allQueries = [];
+    const modal = document.getElementById('replyModal');
+    
+    // ### FIX #1: DECLARE THE MISSING VARIABLES ###
+    const closeModalBtn = document.querySelector('.close-button');
+    const sendReplyBtn = document.getElementById('send-reply-btn');
+    let currentQueryId = null;
+
+    // --- Login Logic ---
+    loginForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const center = document.getElementById('center').value;
+        const password = document.getElementById('password').value;
+
+        if (staffCredentials[center] && staffCredentials[center] === password) {
+            loginContainer.classList.add('hidden');
+            dashboardContainer.classList.remove('hidden');
+            document.getElementById('dashboard-title').innerText = `${center} - Query Dashboard`;
+            fetchQueries(center);
+        } else {
+            loginError.classList.remove('hidden');
+        }
+    });
+
+    // --- Dashboard and Modal Logic ---
+    function fetchQueries(center) {
+        const url = `${SCRIPT_URL}?center=${encodeURIComponent(center)}`;
+        fetch(url).then(res => res.json()).then(res => {
+            document.getElementById('loader').style.display = 'none';
+            if (res.result === 'success') {
+                allQueries = res.data;
+                displayQueries();
+            } else { throw new Error(res.message); }
+        }).catch(error => {
+            document.getElementById('query-list').innerHTML = `<p style="color:red;">Error: ${error.message}</p>`;
+        });
+    }
+
+    function displayQueries() {
+        const queryList = document.getElementById('query-list');
+        queryList.innerHTML = '';
+        const openQueries = allQueries.filter(q => q.Status === 'Open');
+
+        if (openQueries.length === 0) {
+            queryList.innerHTML = '<p>No open queries. Great job!</p>';
+            return;
+        }
+
+        openQueries.forEach(query => {
+            const card = document.createElement('div');
+            card.className = 'query-card';
+            card.id = `card-${query.QueryID}`;
+            
+            // ### FIX #2: USE THE FULL INNERHTML FOR THE CARD ###
+            card.innerHTML = `
+                <h3>Query ID: ${query.QueryID}</h3>
+                <button class="act-button" onclick="openReplyModal('${query.QueryID}')">Act Now</button>
+                <div class="query-details">
+                    <div class="detail-item"><strong>Status:</strong> ${query.Status}</div>
+                    <div class="detail-item"><strong>Timestamp:</strong> ${query.Timestamp}</div>
+                    <div class="detail-item"><strong>Student:</strong> ${query.Name} (${query.Email})</div>
+                    <div class="detail-item"><strong>Phone:</strong> ${query.Phone}</div>
+                    <div class="detail-item"><strong>Attachment:</strong> ${query.FileLink ? `<a href="${query.FileLink}" target="_blank">View File</a>` : 'None'}</div>
+                </div>
+                <div style="margin-top:10px;"><strong>Description:</strong> ${query.ProblemDescription}</div>
+            `;
+            queryList.appendChild(card);
+        });
+    }
+
+    function openReplyModal(queryId) {
+        currentQueryId = queryId;
+        const query = allQueries.find(q => q.QueryID === queryId);
+        document.getElementById('modal-title').innerText = `Respond to Query: ${queryId}`;
+        document.getElementById('modal-student-name').innerText = `${query.Name} (${query.Email})`;
+        document.getElementById('reply-textarea').value = '';
+        modal.style.display = "block";
+    }
+
+    closeModalBtn.onclick = () => { modal.style.display = "none"; };
+    window.onclick = (event) => { if (event.target == modal) { modal.style.display = "none"; } };
+
+    sendReplyBtn.onclick = () => {
+        const replyMessage = document.getElementById('reply-textarea').value;
+        if (replyMessage.length < 10) {
+            alert("Please provide a detailed response (min. 10 characters).");
+            return;
+        }
+
+        const query = allQueries.find(q => q.QueryID === currentQueryId);
+        sendReplyBtn.disabled = true;
+        sendReplyBtn.innerText = "Sending...";
+
+        const payload = {
+            action: 'handleReply',
+            queryId: currentQueryId,
+            replyMessage: replyMessage,
+            studentEmail: query.Email,
+            studentName: query.Name,
+            center: query.Center
+        };
+
+        fetch(SCRIPT_URL, {
+            method: 'POST',
+            body: JSON.stringify(payload)
+        })
+        .then(res => res.json())
+        .then(response => {
+            if (response.result === 'success') {
+                alert("Reply sent successfully!");
+                modal.style.display = "none";
+                const queryIndex = allQueries.findIndex(q => q.QueryID === currentQueryId);
+                allQueries[queryIndex].Status = 'Solved';
+                displayQueries();
+            } else {
+                throw new Error(response.message);
+            }
+        })
+        .catch(error => alert(`Error sending reply: ${error.message}`))
+        .finally(() => {
+            sendReplyBtn.disabled = false;
+            sendReplyBtn.innerText = "Send Reply";
+        });
+    };
+</script>
+</body>
+</html>
